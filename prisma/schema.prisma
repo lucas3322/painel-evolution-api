@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model Company {
+  id        String @id @default(cuid())
+  name      String @unique
+  createdAt DateTime @default(now())
+  lines     Line[]
+}
+model Line {
+  id        String @id @default(uuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+  label     String
+  phone     String @unique
+  state     String @default("pending")
+  createdAt DateTime @default(now())
+  messages  Message[]
+  grants    Grant[]
+  approvals Approval[]
+  @@unique([companyId, label])
+}
+model Message {
+  id        String @id @default(cuid())
+  lineId    String
+  line      Line @relation(fields: [lineId], references: [id])
+  remoteId  String
+  jid       String
+  sender    String?
+  outgoing  Boolean
+  body      String
+  sentAt    DateTime
+  @@unique([lineId, jid, remoteId])
+  @@index([lineId, jid, sentAt])
+  @@index([lineId, sentAt])
+}
+model Approval {
+  id String @id @default(cuid())
+  lineId String
+  line Line @relation(fields:[lineId],references:[id])
+  actor String
+  key String
+  jid String
+  kind String
+  body String
+  state String @default("pending")
+  remoteId String?
+  createdAt DateTime @default(now())
+  dispatchedAt DateTime?
+  @@unique([lineId, actor, key])
+  @@index([lineId, dispatchedAt])
+}
+model Grant {
+  id        String @id @default(cuid())
+  lineId    String
+  line      Line @relation(fields: [lineId], references: [id])
+  name      String
+  digest    String @unique
+  scopes    String[]
+  peers     String[]
+  invites   String[]
+  createdAt DateTime @default(now())
+}

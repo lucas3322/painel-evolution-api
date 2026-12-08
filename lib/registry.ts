@@ -1,0 +1,114 @@
+import type { Grant } from "@prisma/client";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { catalog, visible } from "./tools";
+import { execute, readArgs, sendArgs, joinArgs } from "./operations";
+import { Problem } from "./http";
+const legacy = {
+  ler_grupo: {
+    description: "Lê o histórico local de grupos.",
+    input: z.strictObject(readArgs),
+    example: { limite: 5 },
+  },
+  ler_conversa: {
+    description: "Lê o histórico local de conversas privadas.",
+    input: z.strictObject(readArgs),
+    example: { limite: 5 },
+  },
+  responder_grupo: {
+    description:
+      "Prepara um rascunho de grupo para aprovação. Use send_text_message para enviar.",
+    input: z.strictObject(sendArgs),
+    example: {
+      destino: "120363123456@g.us",
+      texto: "Obrigado!",
+      idempotency_key: "grupo-0001",
+    },
+  },
+  responder_conversa: {
+    description:
+      "Prepara um rascunho privado para aprovação. Use send_text_message para enviar.",
+    input: z.strictObject(sendArgs),
+    example: {
+      destino: "5511999999999@s.whatsapp.net",
+      texto: "Obrigado!",
+      idempotency_key: "resposta-0001",
+    },
+  },
+  entrar_grupo: {
+    description: "Aceita um convite previamente autorizado.",
+    input: z.strictObject(joinArgs),
+    example: { convite: "ABCDEFGHIJKLMNOPQRSTUV" },
+  },
+};
+type Name = keyof typeof catalog | keyof typeof legacy;
+export function definitions(grant?: Grant) {
+  return [...Object.entries(catalog), ...Object.entries(legacy)].flatMap(
+    ([name, entry]) => {
+      if (
+        grant &&
+        (Object.hasOwn(catalog, name)
+          ? !visible(grant, name as keyof typeof catalog)
+          : !grant.scopes.includes(name))
+      )
+        return [];
+      const inputSchema = z.toJSONSchema(entry.input, {
+        io: "input",
+      }) as Tool["inputSchema"];
+      const outputSchema =
+        "output" in entry
+          ? (z.toJSONSchema(entry.output) as Tool["outputSchema"])
+          : name.startsWith("responder")
+            ? (z.toJSONSchema(
+                catalog.create_draft.output,
+              ) as Tool["outputSchema"])
+            : name === "entrar_grupo"
+              ? {
+                  type: "object" as const,
+                  properties: { aceito: { type: "boolean" } },
+                  required: ["aceito"],
+                }
+              : {
+                  type: "object" as const,
+                  properties: {
+                    mensagens: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "string" },
+                          remoteId: { type: "string" },
+                          jid: { type: "string" },
+                          sender: { type: ["string", "null"] },
+                          outgoing: { type: "boolean" },
+                          body: { type: "string" },
+                          sentAt: { type: "string" },
+                        },
+                      },
+                    },
+                    proximoCursor: { type: ["string", "null"] },
+                  },
+                  required: ["mensagens", "proximoCursor"],
+                };
+      return [
+        {
+          name: name as Name,
+          description: entry.description,
+          inputSchema,
+          outputSchema,
+          example: entry.example,
+        },
+      ];
+    },
+  );
+}
+export async function runTool(g: Grant, name: string, raw: unknown) {
+  if (Object.hasOwn(catalog, name)) {
+    const key = name as keyof typeof catalog;
+    if (!visible(g, key)) throw new Problem(403, "Ferramenta sem permissão.");
+    return catalog[key].run(g, raw);
+  }
+  if (Object.hasOwn(legacy, name))
+    return execute(g, name as keyof typeof legacy, raw);
+  throw new Problem(404, "Ferramenta desconhecida.");
+}
