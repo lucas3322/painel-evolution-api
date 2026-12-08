@@ -17,7 +17,7 @@ O painel tem um administrador global com acesso às empresas. Credenciais extern
 
 Em **Números**, clique no ícone de integração do número e dê um nome à credencial. Selecione as ferramentas e, se necessário, informe os destinatários permitidos. Uma lista vazia libera os destinatários do número para os escopos marcados. Copie o token ao salvar. Para substituir permissões, crie uma nova credencial, atualize o cliente e revogue a anterior em **Integrações**.
 
-No cliente de agentes, selecione **Streamable HTTP**, URL `https://<dominio-do-painel>/api/mcp` e envie o token no cabeçalho `Authorization: Bearer <token>`. O cliente precisa aceitar cabeçalhos de autenticação personalizados. A sessão é stateless. A descoberta de ferramentas usa as permissões daquela credencial.
+No cliente de agentes, selecione **Streamable HTTP**, URL `https://<dominio-do-painel>/api/mcp` e envie o token no cabeçalho `Authorization: Bearer <token>`. Clientes com elicitação por formulário negociam uma sessão interativa na réplica do painel. Após reinicialização ou 30 minutos de inatividade, o cliente pode reconectar. Os demais clientes usam requisições sem sessão. A descoberta de ferramentas usa as permissões da credencial.
 
 | Ferramenta | Entrada | Ação |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ No cliente de agentes, selecione **Streamable HTTP**, URL `https://<dominio-do-p
 | `responder_conversa` | `destino`, `texto`, `idempotency_key` | Prepara rascunho privado. |
 | `entrar_grupo` | `convite` | Usa o código de um convite autorizado na criação da credencial. O participante é o número conectado. |
 
-As ferramentas `responder_grupo` e `responder_conversa` preparam rascunhos e exigem `idempotency_key`. O envio pelo agente ocorre exclusivamente com `send_text_message`, após aprovação explícita no painel. Veja [o fluxo MCP](docs/mcp.md).
+As ferramentas `responder_grupo` e `responder_conversa` preparam rascunhos e exigem `idempotency_key`. O usuário aprova ou reprova no assistente com `review_draft` ou no painel. Após aprovação, o agente envia com `send_text_message`. Veja [o fluxo MCP](docs/mcp.md).
 
 As leituras retornam mensagens mais recentes primeiro. Omita `destino` para descobrir conversas permitidas pelo histórico. `limite` aceita de 1 a 100. Passe `proximoCursor` como `cursor` para ler a página seguinte. O cliente do agente decide quando consultar e responder. Para automação contínua, configure a plataforma para consultar periodicamente, deduplicar por `id` e processar apenas mensagens com `outgoing: false`.
 

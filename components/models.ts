@@ -1,4 +1,5 @@
 export type Grant = {
+  chatApproval: boolean;
   id: string;
   name: string;
   scopes: string[];

@@ -1,6 +1,8 @@
 import { db } from "./db";
 import { Problem } from "./http";
 import { remote, sendText } from "./evolution";
+import type { Grant } from "@prisma/client";
+import { allowedPeer } from "./policy";
 type Intent = {
   lineId: string;
   actor: string;
@@ -8,8 +10,50 @@ type Intent = {
   jid: string;
   body: string;
   kind: "text" | "read";
+  chatApproval?: boolean;
 };
 export const expiry = () => new Date(Date.now() - 30 * 60_000);
+type Decision = "approve" | "reject";
+export type AskUser = (question: string) => Promise<Decision | null>;
+function question(jid: string, body: string) {
+  return `Destinatário: ${jid}\nMensagem: ${JSON.stringify(body)}\nVocê aprova ou reprova o envio deste rascunho?`;
+}
+
+export async function reviewDraft(grant: Grant, id: string, decision?: Decision, askUser?: AskUser) {
+  const where = { id, actor: grant.id, lineId: grant.lineId, kind: "text" };
+  const row = await db.approval.findFirst({ where });
+  if (!row) throw new Problem(404, "Rascunho não encontrado nesta integração.");
+  const scope = row.jid.endsWith("@g.us") ? "responder_grupo" : "responder_conversa";
+  allowedPeer(grant, scope, row.jid);
+  const result = (status: string) => ({ approval_id: id, chat_id: row.jid, status });
+  if (!grant.chatApproval)
+    throw new Problem(403, "A aprovação pelo assistente está desativada. O administrador pode habilitar ‘Aprovar pelo assistente’ uma vez nesta integração.");
+  if (row.state !== "pending") {
+    if (decision && (decision === "reject") !== (row.state === "denied"))
+      throw new Problem(409, "O rascunho já recebeu outra decisão.");
+    return result(row.state);
+  }
+  if (row.createdAt < expiry()) throw new Problem(409, "Rascunho expirado. Prepare outro para revisão.");
+  let answer: Decision | null | undefined = decision;
+  if (!answer) {
+    if (!askUser) throw new Problem(409, "Mostre o destinatário e o texto. Aguarde uma resposta explícita do usuário e repita review_draft com decision.");
+    answer = await askUser(question(row.jid, row.body));
+  }
+  if (!answer) return result("pending");
+  const state = answer === "approve" ? "approved" : "denied";
+  const updated = await db.approval.updateMany({
+    where: {
+      ...where, state: "pending", createdAt: { gte: expiry() },
+      line: { grants: { some: { id: grant.id, scopes: { has: scope }, chatApproval: true } } },
+    },
+    data: { state },
+  });
+  if (!updated.count) {
+    const current = await db.approval.findFirst({ where });
+    if (current?.state !== state) throw new Problem(409, "Rascunho expirado, acesso alterado ou decisão já registrada.");
+  }
+  return result(state);
+}
 export async function requestAction(
   intent: Intent,
   dispatch = false,
@@ -19,7 +63,7 @@ export async function requestAction(
   const request = await db.approval.upsert({
     where: { lineId_actor_key: { lineId, actor, key } },
     update: {},
-    create: { ...intent, state: manual ? "approved" : "pending" },
+    create: { lineId, actor, key, jid, body, kind, state: manual ? "approved" : "pending" },
   });
   if (request.jid !== jid || request.body !== body || request.kind !== kind)
     throw new Problem(
@@ -31,7 +75,15 @@ export async function requestAction(
     chat_id: row.jid,
     message_id: row.remoteId,
     timestamp: (row.dispatchedAt ?? row.createdAt).toISOString(),
-    status: row.state,
+    status: row.state === "pending" && row.createdAt < expiry() ? "expired" : row.state,
+    ...(row.kind === "text" && row.state === "pending" && row.createdAt >= expiry() ? {
+      review: {
+        question: question(row.jid, row.body),
+        instruction: intent.chatApproval
+          ? "Mostre a pergunta ao usuário. Abra a confirmação com review_draft ou aguarde a próxima resposta explícita neste chat e registre approve ou reject com review_draft. Envie apenas após approved usando os mesmos argumentos. Em caso de recusa, encerre."
+          : "Para decidir aqui, habilite Aprovar pelo assistente uma vez em Integrações. A decisão deste rascunho também está disponível no painel.",
+      },
+    } : {}),
   });
   if (!dispatch || request.state !== "approved") return result(request);
   const claimed = await db.$transaction(async (tx) => {

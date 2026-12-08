@@ -83,6 +83,7 @@ export default function EditorDialog({
         const result = await api<{ token: string }>("/api/admin", {
           ...data,
           scopes: fd.getAll("scopes"),
+          chatApproval: fd.has("chatApproval"),
           peers: parts(fd.get("peers")),
           invites: parts(fd.get("invites")).map((v) =>
             v.replace(/^https:\/\/chat\.whatsapp\.com\//, ""),
@@ -251,6 +252,11 @@ export default function EditorDialog({
                   </label>
                 ))}
               </fieldset>
+              <label className="check">
+                <input type="checkbox" name="chatApproval" />
+                Aprovar pelo assistente
+              </label>
+              <p className="hint">Permite ao agente registrar sua aprovação ou reprovação depois de mostrar a mensagem e o destinatário.</p>
               <label>
                 Destinatários permitidos <small>Opcional</small>
                 <textarea

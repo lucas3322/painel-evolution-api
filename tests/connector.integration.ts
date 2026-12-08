@@ -5,6 +5,10 @@ import { randomUUID } from "node:crypto";
 import { db } from "../lib/db";
 import { runTool } from "../lib/registry";
 import { authorize, digest, newToken } from "../lib/auth";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { POST } from "../app/api/mcp/route";
 
 test("leituras, aprovação humana, escopos, revogação e idempotência concorrente", async () => {
   const url = new URL(process.env.DATABASE_URL ?? "");
@@ -140,12 +144,64 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
       idempotency_key: randomUUID(),
     };
     const draft = await call("create_draft", args);
+    assert.ok(draft.review.question.includes(args.text));
+    assert.ok(draft.review.question.includes(peer));
     assert.equal((await call("send_text_message", args)).status, "pending");
     assert.equal(sends, 0);
-    await db.approval.update({
-      where: { id: draft.approval_id },
-      data: { state: "approved" },
+    const review = { approval_id: draft.approval_id };
+    await assert.rejects(call("review_draft", { ...review, decision: "approve" }), /desativada/);
+    await assert.rejects(runTool({ ...g, id: "another" }, "review_draft", review), /não encontrado/);
+    await assert.rejects(runTool({ ...g, peers: [other] }, "review_draft", review), /permitida/);
+    await assert.rejects(runTool(g, "review_draft", review, async () => "approve"), /desativada/);
+    const delegated = await db.grant.update({ where: { id: g.id }, data: { chatApproval: true } });
+    const transport = new StreamableHTTPClientTransport(new URL("http://localhost/api/mcp"), {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+      fetch: (url, init) => POST(new Request(url, init)),
     });
+    const client = new Client({ name: "teste", version: "1" }, { capabilities: { elicitation: { form: {} } } });
+    let choice: "cancel" | "Aprovar" | "Reprovar" = "cancel";
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      assert.ok(params.message.includes(peer) && params.message.includes(args.text));
+      return choice === "cancel" ? { action: "cancel" } : { action: "accept", content: { escolha: choice } };
+    });
+    const nativeReview = async (id: string) => {
+      const response = await client.callTool({ name: "review_draft", arguments: { approval_id: id } });
+      assert.ok(!response.isError, JSON.stringify(response.content));
+      return (response.structuredContent as { status: string }).status;
+    };
+    try {
+      await client.connect(transport);
+      assert.ok(transport.sessionId);
+      assert.equal(await nativeReview(draft.approval_id), "pending");
+      choice = "Reprovar";
+      const deniedArgs = { ...args, idempotency_key: randomUUID() };
+      const denied = await call("create_draft", deniedArgs);
+      assert.equal(await nativeReview(denied.approval_id), "denied");
+      assert.equal((await call("send_text_message", deniedArgs)).status, "denied");
+      choice = "Aprovar";
+      assert.equal(await nativeReview(draft.approval_id), "approved");
+      assert.equal(sends, 0);
+    } finally {
+      await transport.terminateSession();
+      await client.close();
+    }
+    for (const [decision, expected] of [["approve", "approved"], ["reject", "denied"]]) {
+      const item = await call("create_draft", { ...args, idempotency_key: randomUUID() });
+      const params = { approval_id: item.approval_id, decision };
+      const state = await runTool(delegated, "review_draft", params) as { status: string };
+      assert.equal(state.status, expected);
+      assert.deepEqual(await runTool(delegated, "review_draft", params), state);
+      await assert.rejects(runTool(delegated, "review_draft", { ...params, decision: decision === "approve" ? "reject" : "approve" }), /outra decisão/);
+    }
+    const expired = await call("create_draft", { ...args, idempotency_key: randomUUID() });
+    await db.approval.update({ where: { id: expired.approval_id }, data: { createdAt: new Date(Date.now() - 31 * 60000) } });
+    await assert.rejects(runTool(delegated, "review_draft", { approval_id: expired.approval_id, decision: "approve" }), /expirado/);
+    const interrupted = await call("create_draft", { ...args, idempotency_key: randomUUID() });
+    await assert.rejects(runTool(delegated, "review_draft", { approval_id: interrupted.approval_id }, async () => {
+      await db.grant.update({ where: { id: g.id }, data: { chatApproval: false } });
+      return "approve";
+    }), /acesso alterado/);
+    assert.equal((await db.approval.findUniqueOrThrow({ where: { id: interrupted.approval_id } })).state, "pending");
     await Promise.all([
       call("send_text_message", args),
       call("send_text_message", args),

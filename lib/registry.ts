@@ -4,6 +4,7 @@ import { z } from "zod";
 import { catalog, visible } from "./tools";
 import { execute, readArgs, sendArgs, joinArgs } from "./operations";
 import { Problem } from "./http";
+import type { AskUser } from "./approval";
 const legacy = {
   ler_grupo: {
     description: "Lê o histórico local de grupos.",
@@ -94,7 +95,11 @@ export function definitions(grant?: Grant) {
       return [
         {
           name: name as Name,
-          description: entry.description,
+          description: name === "review_draft" && grant
+            ? entry.description + (grant.chatApproval
+              ? " Esta integração aceita a decisão por texto."
+              : " Para esta credencial a aprovação pelo assistente está desativada. Para ativar, selecione Aprovar pelo assistente em Integrações.")
+            : entry.description,
           inputSchema,
           outputSchema,
           example: entry.example,
@@ -103,11 +108,11 @@ export function definitions(grant?: Grant) {
     },
   );
 }
-export async function runTool(g: Grant, name: string, raw: unknown) {
+export async function runTool(g: Grant, name: string, raw: unknown, askUser?: AskUser) {
   if (Object.hasOwn(catalog, name)) {
     const key = name as keyof typeof catalog;
     if (!visible(g, key)) throw new Problem(403, "Ferramenta sem permissão.");
-    return catalog[key].run(g, raw);
+    return catalog[key].run(g, raw, askUser);
   }
   if (Object.hasOwn(legacy, name))
     return execute(g, name as keyof typeof legacy, raw);

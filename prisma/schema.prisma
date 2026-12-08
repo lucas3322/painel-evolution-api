@@ -55,6 +55,7 @@ model Approval {
   @@index([lineId, dispatchedAt])
 }
 model Grant {
+  chatApproval Boolean @default(false)
   id        String @id @default(cuid())
   lineId    String
   line      Line @relation(fields: [lineId], references: [id])

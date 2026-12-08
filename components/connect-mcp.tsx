@@ -21,7 +21,9 @@ Autenticação: Authorization: Bearer <TOKEN_DA_INTEGRACAO>
 
 Se o conector ainda não estiver configurado, me oriente a adicionar o servidor e a inserir o token no campo de credenciais do cliente. Se este aplicativo não aceitar MCP remoto com Bearer, me avise. Nunca peça o token no chat.
 
-Depois de conectar, consulte as ferramentas disponíveis e me diga quais operações estão liberadas. Aguarde meu pedido para consultar conversas. Quando eu indicar um contato pelo nome, procure com list_chats usando query. Se houver mais de uma correspondência, me peça para escolher o destinatário. Use o chat_id retornado para ler as mensagens ou preparar o rascunho com create_draft. Aguarde minha aprovação no painel e só então use send_text_message com o mesmo chat_id, texto e idempotency_key. Só marque uma conversa como lida quando eu pedir explicitamente.`);
+Depois de conectar, consulte as ferramentas disponíveis e me diga quais operações estão liberadas. Aguarde meu pedido para consultar conversas. Quando eu indicar um contato pelo nome, procure com list_chats usando query. Se houver mais de uma correspondência, me peça para escolher o destinatário. Use o chat_id retornado para ler as mensagens ou preparar o rascunho com create_draft.
+
+Para cada rascunho, mostre o destinatário e o texto completo. Peça minha decisão com review_draft. Se a integração aceitar decisão por texto, faça a pergunta no chat e aguarde minha próxima resposta explícita antes de registrar approve ou reject. Só minha resposta neste assistente vale como decisão. Se eu reprovar, encerre. Se eu pedir alterações, prepare um novo rascunho e peça nova aprovação. Após o status approved, use send_text_message com o mesmo chat_id, texto e idempotency_key. Só marque uma conversa como lida quando eu pedir explicitamente.`);
   }
 
   async function copy() {

@@ -56,6 +56,7 @@ export async function GET(req: Request) {
                 id: true,
                 name: true,
                 scopes: true,
+                chatApproval: true,
                 peers: true,
                 createdAt: true,
               },
@@ -91,6 +92,7 @@ const command = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("grant"),
+    chatApproval: z.boolean().default(false),
     ...common,
     name: label,
     scopes: z.array(z.enum(scopes)).min(1).max(scopes.length),
@@ -98,6 +100,7 @@ const command = z.discriminatedUnion("action", [
     invites: z.array(invite).max(100).default([]),
   }),
   z.object({ action: z.literal("revoke"), ...common, id: z.string() }),
+  z.object({ action: z.literal("chatApproval"), ...common, id: z.string(), enabled: z.boolean() }),
 ]);
 export async function POST(req: Request) {
   try {
@@ -153,6 +156,7 @@ export async function POST(req: Request) {
           data: {
             lineId: line.id,
             digest: digest(token),
+            chatApproval: op.chatApproval,
             name: op.name,
             scopes: [...new Set(op.scopes)],
             peers: [...new Set(op.peers.map(jid))],
@@ -163,6 +167,12 @@ export async function POST(req: Request) {
       }
       case "revoke":
         await db.grant.deleteMany({ where: { lineId: line.id, id: op.id } });
+        return reply({ ok: true });
+      case "chatApproval":
+        await db.grant.update({
+          where: { id: op.id, lineId: line.id },
+          data: { chatApproval: op.enabled },
+        });
         return reply({ ok: true });
     }
   } catch (err) {

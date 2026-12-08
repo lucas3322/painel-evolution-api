@@ -1,0 +1,1 @@
+ALTER TABLE "Grant" ADD COLUMN "chatApproval" BOOLEAN NOT NULL DEFAULT false;

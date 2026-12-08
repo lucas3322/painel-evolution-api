@@ -42,6 +42,7 @@ export async function execute(grant: Grant, tool: Scope, raw: unknown) {
     return requestAction({
       lineId: grant.lineId,
       actor: grant.id,
+      chatApproval: grant.chatApproval,
       key: idempotency_key,
       jid: allowedPeer(grant, tool, destino),
       kind: "text",
