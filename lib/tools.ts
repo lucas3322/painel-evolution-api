@@ -6,6 +6,7 @@ import {
   messageSchema,
   chats,
   messages,
+  messageSlice,
   ensureRead,
 } from "./history";
 import { Problem } from "./http";
@@ -63,18 +64,19 @@ function intent(
 }
 export const catalog = {
   list_chats: tool(
-    "Lista conversas recentes permitidas, sem marcar como lidas.",
+    "Lista conversas recentes permitidas. Use query para procurar por parte do nome, sem marcar como lidas. Confirme o chat_id com o usuário se houver homônimos.",
     {
       limit,
       offset: z.number().int().min(0).max(50000).default(0),
       only_unread: z.boolean().default(false),
+      query: z.string().trim().min(1).max(160).optional(),
     },
     chatsPage,
     { limit: 10, offset: 0, only_unread: false },
     async (g, a) => {
       const rows = [];
       let skip = a.offset;
-      for await (const c of chats(g, a.only_unread)) {
+      for await (const c of chats(g, a.only_unread, undefined, a.query)) {
         if (skip > 0) {
           skip--;
           continue;
@@ -104,20 +106,7 @@ export const catalog = {
     },
     messagePage,
     { chat_id: jid, limit: 20 },
-    async (g, a) => {
-      const rows = [];
-      let found = !a.before_message_id;
-      for await (const m of messages(g, a.chat_id)) {
-        if (!found) {
-          found = m.message_id === a.before_message_id;
-          continue;
-        }
-        rows.push(m);
-        if (rows.length === a.limit) break;
-      }
-      if (!found) throw new Problem(400, "Cursor não encontrado na conversa.");
-      return { messages: rows };
-    },
+    async (g, a) => ({ messages: await messageSlice(g, a.chat_id, a.limit, a.before_message_id) }),
   ),
   search_messages: tool(
     "Busca texto no histórico autorizado.",

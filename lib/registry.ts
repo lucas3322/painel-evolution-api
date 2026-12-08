@@ -11,7 +11,7 @@ const legacy = {
     example: { limite: 5 },
   },
   ler_conversa: {
-    description: "Lê o histórico local de conversas privadas.",
+    description: "Lê conversas privadas. Informe em destino o nome completo e único para buscar o histórico da Evolution, ou use telefone com DDI ou JID para consultar o histórico local.",
     input: z.strictObject(readArgs),
     example: { limite: 5 },
   },
@@ -71,6 +71,7 @@ export function definitions(grant?: Grant) {
               : {
                   type: "object" as const,
                   properties: {
+                    chat_id: { type: "string" },
                     mensagens: {
                       type: "array",
                       items: {

@@ -6,7 +6,8 @@ O recurso público **GET /api/mcp/contract** contém o nome, descrição, JSON S
 
 | Ferramenta | Exemplo de argumentos |
 | --- | --- |
-| list_chats | `{"limit":20,"offset":0,"only_unread":true}` |
+| list_chats | `{"query":"Ana","limit":20,"offset":0,"only_unread":false}` |
+| ler_conversa | `{"destino":"Ana Souza","limite":10}` |
 | get_chat | `{"chat_id":"5511999999999@s.whatsapp.net"}` |
 | list_messages | `{"chat_id":"5511999999999@s.whatsapp.net","limit":10,"before_message_id":"ID_ORIGINAL"}` |
 | search_messages | `{"query":"orçamento","limit":10}` |
@@ -15,7 +16,7 @@ O recurso público **GET /api/mcp/contract** contém o nome, descrição, JSON S
 | send_text_message | Os mesmos três argumentos do rascunho aprovado. |
 | mark_chat_as_read | `{"chat_id":"5511999999999@s.whatsapp.net","idempotency_key":"leitura-0001"}` |
 
-1. Use `list_chats` ou `get_unread_summary` e preserve o `chat_id` original. As leituras consultam `POST /chat/findChats/{instancia}` e `POST /chat/findMessages/{instancia}`. As ferramentas de leitura dispensam recibos. Um campo indisponível na Evolution pode retornar `null`.
+1. Use `list_chats` com `query` para buscar por parte do nome entre as conversas permitidas. O conector consulta os chats, a agenda sincronizada e as mensagens da instância pelos endpoints `findChats`, `findContacts` e `findMessages`. Se houver homônimos, confirme o destinatário e use o `chat_id` original. Para ler uma conversa privada pelo nome completo, use `ler_conversa`. Se o nome estiver indisponível, consulte pelo telefone com DDI ou pelo identificador da conversa.
 2. A ferramenta `create_draft` registra a combinação de credencial, instância, texto, destinatário e chave. O administrador abre **Visão geral → Aprovações de agentes**, confere o número, o texto e o destinatário, e aprova ou recusa. A aprovação expira em 30 minutos. Aprovar no painel mantém a mensagem aguardando a chamada de envio.
 3. Chame `send_text_message` com os mesmos argumentos. O resultado `sent` contém o ID da mensagem aceito pela Evolution. Uma chamada direta sem rascunho produz `pending` e também exige aprovação no painel. A mesma chave recupera o resultado da solicitação. Uma mudança de conteúdo ou destinatário com a mesma chave gera conflito. Há um limite de cinco envios por minuto por instância, compartilhado entre integrações e painel.
 4. Para marcar como lida, habilite `mark_chat_as_read` e o escopo de leitura compatível. A primeira chamada registra os IDs recebidos abrangidos na solicitação. Aprove no painel e repita a chamada com a mesma chave para emitir os recibos. Leituras comuns e o webhook nunca executam essa operação.

@@ -13,7 +13,11 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
     "Use um Postgres de testes local.",
   );
   const peer = "5511999990000@s.whatsapp.net",
-    other = "5511888880000@s.whatsapp.net";
+    other = "5511888880000@s.whatsapp.net",
+    lid = "9988776655@lid",
+    outbound = "5511777770000@s.whatsapp.net",
+    inbound = "5511666660000@s.whatsapp.net",
+    group = "120363123456@g.us";
   let sends = 0,
     receipts = 0;
   const server = createServer(async (req, res) => {
@@ -31,7 +35,14 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
     if (req.url?.includes("/findChats"))
       result = [
         { remoteJid: peer, unreadCount: 2, lastMessage: row("b", peer) },
+        { remoteJid: other, unreadCount: 0, lastMessage: row("secret", other) },
+        { remoteJid: group, lastMessage: row("group", group) },
+        { remoteJid: inbound, lastMessage: row("in", inbound) },
+        { remoteJid: outbound, lastMessage: { ...row("out", outbound), pushName: "Você", key: { id: "out", remoteJid: outbound, fromMe: true } } },
+        { remoteJid: lid, lastMessage: { ...row("alias", lid), key: { id: "alias", fromMe: false, remoteJid: lid, remoteJidAlt: peer } } },
       ];
+    else if (req.url?.includes("/findContacts"))
+      result = [peer, other].map(remoteJid => ({ remoteJid, pushName: "Lúcas Pardinho Pessoal" }));
     else if (req.url?.includes("/findMessages"))
       result = {
         messages: {
@@ -83,6 +94,26 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
   const call = async (name: string, args: unknown) =>
     JSON.parse(JSON.stringify(await runTool(g, name, args)));
   try {
+    const named = await call("list_chats", { query: " LUCAS  pardinho " });
+    assert.deepEqual(named.chats.map((c: { chat_id: string }) => c.chat_id), [peer]);
+    assert.equal(named.chats[0].name, "Lúcas Pardinho Pessoal");
+    const first = await call("ler_conversa", { destino: "Lucas pardinho Pessoal", limite: 1 });
+    assert.equal(first.chat_id, peer);
+    assert.equal(first.mensagens[0].remoteId, "b");
+    const second = await call("ler_conversa", { destino: peer, cursor: first.proximoCursor });
+    assert.deepEqual(second.mensagens.map((m: { remoteId: string }) => m.remoteId), ["a"]);
+    assert.equal(second.proximoCursor, null);
+    const all = { ...g, scopes: [...g.scopes, "ler_grupo"], peers: [] };
+    const page = await runTool(all, "list_chats", {}) as { chats: { chat_id: string; name: string | null }[] };
+    const names = new Map(page.chats.map(c => [c.chat_id, c.name]));
+    assert.equal(names.get(lid), "Lúcas Pardinho Pessoal");
+    assert.equal(names.get(inbound), "Contato");
+    assert.equal(names.get(outbound), null);
+    assert.equal(names.get(group), null);
+    await assert.rejects(runTool({ ...g, peers: [] }, "ler_conversa", { destino: "Lucas pardinho Pessoal" }), /mais de uma/);
+    await assert.rejects(call("ler_conversa", { destino: "Contato inexistente" }), /Nome não encontrado/);
+    assert.equal(sends, 0);
+    assert.equal(receipts, 0);
     assert.equal(
       (await call("list_chats", { only_unread: true })).chats[0].chat_id,
       peer,

@@ -11,9 +11,10 @@ import {
   type Scope,
 } from "./policy";
 import { Problem } from "./http";
+import { messageSlice, privateChatByName } from "./history";
 
 export const readArgs = {
-  destino: z.string().optional(),
+  destino: z.string().trim().min(1).max(160).optional(),
   limite: z.number().int().min(1).max(100).default(40),
   cursor: z.string().max(300).optional(),
 };
@@ -48,6 +49,22 @@ export async function execute(grant: Grant, tool: Scope, raw: unknown) {
     });
   }
   const { destino, limite, cursor } = z.object(readArgs).strict().parse(raw);
+  const byName = tool === "ler_conversa" && destino && !destino.includes("@") && /\p{L}/u.test(destino);
+  if (destino && (byName || cursor?.startsWith("wa:"))) {
+    const peer = byName ? await privateChatByName(grant, destino) : allowedPeer(grant, tool, destino);
+    if (cursor && !cursor.startsWith("wa:")) throw new Problem(400, "Cursor inválido para esta consulta.");
+    const page = await messageSlice(grant, peer, limite + 1, cursor?.slice(3));
+    const more = page.length > limite;
+    if (more) page.pop();
+    return {
+      chat_id: peer,
+      mensagens: page.map(m => ({
+        id: m.message_id, remoteId: m.message_id, jid: m.chat_id, sender: m.sender,
+        outgoing: m.direction === "sent", body: m.text, sentAt: m.timestamp,
+      })),
+      proximoCursor: more ? "wa:" + page[page.length - 1].message_id : null,
+    };
+  }
   const where: Prisma.MessageWhereInput = {
     lineId: grant.lineId,
     jid: destino
