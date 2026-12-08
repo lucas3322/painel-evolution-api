@@ -782,6 +782,10 @@ dialog::backdrop {
   .topbar {
     height: 55px;
   }
+  .topbar > span,
+  .topbar > svg {
+    display: none;
+  }
   .page {
     padding: 23px 16px;
   }

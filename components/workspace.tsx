@@ -23,6 +23,7 @@ import { Button } from "./ui/button";
 import { api, errorText } from "./client";
 import { labels, type Company, type Line } from "./models";
 import Approvals from "./approvals";
+import ConnectMcp from "./connect-mcp";
 import EditorDialog, { type Editor } from "./editor";
 import Modal from "./modal";
 
@@ -180,6 +181,7 @@ export default function Workspace() {
           <span>Workspace</span>
           <ChevronRight size={14} />
           <strong>{page}</strong>
+          <ConnectMcp />
         </div>
         <div className="page">
           <header className="page-head">
