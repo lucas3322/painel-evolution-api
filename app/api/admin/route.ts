@@ -95,7 +95,7 @@ const command = z.discriminatedUnion("action", [
     name: label,
     scopes: z.array(z.enum(scopes)).min(1).max(scopes.length),
     peers: z.array(z.string()).max(200),
-    invites: z.array(invite).max(100),
+    invites: z.array(invite).max(100).default([]),
   }),
   z.object({ action: z.literal("revoke"), ...common, id: z.string() }),
 ]);
@@ -148,8 +148,6 @@ export async function POST(req: Request) {
           ),
         );
       case "grant": {
-        if (op.scopes.includes("entrar_grupo") && !op.invites.length)
-          throw new Problem(400, "Adicione ao menos um convite permitido.");
         const token = newToken();
         await db.grant.create({
           data: {

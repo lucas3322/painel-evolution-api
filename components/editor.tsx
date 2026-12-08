@@ -264,15 +264,21 @@ export default function EditorDialog({
                 ferramentas escolhidas.
               </p>
               {joining && (
-                <label>
-                  Convites autorizados
-                  <textarea
-                    name="invites"
-                    rows={2}
-                    required
-                    placeholder="Um link de convite do WhatsApp por linha"
-                  />
-                </label>
+                <>
+                  <label>
+                    Convites para entrar em novos grupos (opcional)
+                    <textarea
+                      name="invites"
+                      rows={2}
+                      aria-describedby="invites-help"
+                      placeholder="Um link de convite do WhatsApp por linha"
+                    />
+                  </label>
+                  <p id="invites-help" className="hint">
+                    Cada link libera a entrada em um novo grupo. Para conversar em
+                    grupos dos quais o número já participa, deixe em branco.
+                  </p>
+                </>
               )}
             </>
           )}
