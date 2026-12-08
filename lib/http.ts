@@ -63,7 +63,7 @@ export function failure(error: unknown) {
   }
   console.error(
     "Erro na operação",
-    error instanceof Error ? error.name : "desconhecido",
+    error instanceof Prisma.PrismaClientKnownRequestError ? error.code : error instanceof Error ? error.name : "desconhecido",
   );
   return reply(
     { error: "Falha no servidor. Confira a conexão com o banco." },

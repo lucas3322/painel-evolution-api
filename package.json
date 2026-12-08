@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build --webpack",
+    "prestart": "prisma migrate deploy",
     "start": "next start -H ::",
     "test:integration": "tsx --test tests/connector.integration.ts",
     "typecheck": "tsc --noEmit",
