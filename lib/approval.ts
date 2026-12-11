@@ -11,6 +11,7 @@ type Intent = {
   body: string;
   kind: "text" | "read";
   chatApproval?: boolean;
+  directSend?: boolean;
 };
 export const expiry = () => new Date(Date.now() - 30 * 60_000);
 type Decision = "approve" | "reject";
@@ -60,10 +61,13 @@ export async function requestAction(
   manual = false,
 ) {
   const { lineId, actor, key, jid, body, kind } = intent;
-  const request = await db.approval.upsert({
+  const direct = intent.directSend === true && kind === "text";
+  await db.approval.createMany({
+    data: [{ lineId, actor, key, jid, body, kind, state: manual ? "approved" : "pending" }],
+    skipDuplicates: true,
+  });
+  const request = await db.approval.findUniqueOrThrow({
     where: { lineId_actor_key: { lineId, actor, key } },
-    update: {},
-    create: { lineId, actor, key, jid, body, kind, state: manual ? "approved" : "pending" },
   });
   if (request.jid !== jid || request.body !== body || request.kind !== kind)
     throw new Problem(
@@ -79,19 +83,26 @@ export async function requestAction(
     ...(row.kind === "text" && row.state === "pending" && row.createdAt >= expiry() ? {
       review: {
         question: question(row.jid, row.body),
-        instruction: intent.chatApproval
+        instruction: direct
+          ? "Rascunho salvo. Quando o usuário pedir envio, chame send_text_message com o mesmo chat_id, texto e chave. O envio direto está habilitado."
+          : intent.chatApproval
           ? "Mostre a pergunta ao usuário. Abra a confirmação com review_draft ou aguarde a próxima resposta explícita neste chat e registre approve ou reject com review_draft. Envie apenas após approved usando os mesmos argumentos. Em caso de recusa, encerre."
           : "Para decidir aqui, habilite Aprovar pelo assistente uma vez em Integrações. A decisão deste rascunho também está disponível no painel.",
       },
     } : {}),
   });
-  if (!dispatch || request.state !== "approved") return result(request);
+  if (!dispatch || (request.state !== "approved" && !(direct && request.state === "pending"))) return result(request);
   const claimed = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Line" WHERE "id"=${lineId} FOR UPDATE`;
     const current = await tx.approval.findUniqueOrThrow({
       where: { id: request.id },
     });
-    if (current.state !== "approved") return false;
+    if (current.state !== "approved") {
+      if (!direct || current.state !== "pending") return false;
+      const [grant] = await tx.$queryRaw<Pick<Grant, "directSend" | "scopes" | "peers" | "invites">[]>`SELECT "directSend", "scopes", "peers", "invites" FROM "Grant" WHERE "id"=${actor} AND "lineId"=${lineId} FOR SHARE`;
+      if (!grant?.directSend) throw new Problem(403, "Envio direto desabilitado para esta credencial.");
+      allowedPeer(grant, jid.endsWith("@g.us") ? "responder_grupo" : "responder_conversa", jid);
+    }
     if (current.createdAt < expiry())
       throw new Problem(409, "Aprovação expirada. Crie outro rascunho.");
     if (
@@ -105,11 +116,11 @@ export async function requestAction(
       })) >= 5
     )
       throw new Problem(429, "Limite de cinco envios por minuto atingido.");
-    await tx.approval.update({
-      where: { id: current.id },
+    const claim = await tx.approval.updateMany({
+      where: { id: current.id, state: current.state },
       data: { state: "processing", dispatchedAt: new Date() },
     });
-    return true;
+    return claim.count === 1;
   });
   if (!claimed)
     return result(

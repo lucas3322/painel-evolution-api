@@ -43,11 +43,12 @@ export async function execute(grant: Grant, tool: Scope, raw: unknown) {
       lineId: grant.lineId,
       actor: grant.id,
       chatApproval: grant.chatApproval,
+      directSend: grant.directSend,
       key: idempotency_key,
       jid: allowedPeer(grant, tool, destino),
       kind: "text",
       body: texto,
-    });
+    }, grant.directSend);
   }
   const { destino, limite, cursor } = z.object(readArgs).strict().parse(raw);
   const byName = tool === "ler_conversa" && destino && !destino.includes("@") && /\p{L}/u.test(destino);

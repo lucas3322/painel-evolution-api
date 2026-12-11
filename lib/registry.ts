@@ -18,7 +18,7 @@ const legacy = {
   },
   responder_grupo: {
     description:
-      "Prepara um rascunho de grupo para aprovação. Use send_text_message para enviar.",
+      "Responde ao grupo quando o envio direto estiver habilitado. Caso contrário, prepara o rascunho para aprovação.",
     input: z.strictObject(sendArgs),
     example: {
       destino: "120363123456@g.us",
@@ -28,7 +28,7 @@ const legacy = {
   },
   responder_conversa: {
     description:
-      "Prepara um rascunho privado para aprovação. Use send_text_message para enviar.",
+      "Responde à conversa quando o envio direto estiver habilitado. Caso contrário, prepara o rascunho para aprovação.",
     input: z.strictObject(sendArgs),
     example: {
       destino: "5511999999999@s.whatsapp.net",
@@ -99,7 +99,11 @@ export function definitions(grant?: Grant) {
             ? entry.description + (grant.chatApproval
               ? " Esta integração aceita a decisão por texto."
               : " Para esta credencial a aprovação pelo assistente está desativada. Para ativar, selecione Aprovar pelo assistente em Integrações.")
-            : entry.description,
+            : grant && (name === "send_text_message" || name.startsWith("responder_") || name === "create_draft")
+              ? entry.description + (grant.directSend
+                ? " Envio direto ativo nesta integração. Ao receber um pedido de envio, chame send_text_message diretamente."
+                : " Esta integração exige aprovação por mensagem.")
+              : entry.description,
           inputSchema,
           outputSchema,
           example: entry.example,

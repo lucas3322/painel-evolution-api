@@ -1,4 +1,5 @@
 export type Grant = {
+  directSend: boolean;
   chatApproval: boolean;
   id: string;
   name: string;

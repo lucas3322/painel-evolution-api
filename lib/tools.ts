@@ -58,6 +58,7 @@ function intent(
     lineId: g.lineId,
     actor: g.id,
     chatApproval: g.chatApproval,
+    directSend: g.directSend,
     key: args.idempotency_key,
     jid: args.chat_id,
     kind: "text" as const,
@@ -163,7 +164,7 @@ export const catalog = {
     (g, a, askUser) => reviewDraft(g, a.approval_id, a.decision, askUser),
   ),
   send_text_message: tool(
-    "Envia o texto após aprovação explícita do usuário. Quando o status for pending, apresente a pergunta de revisão. Repita a mesma chave após aprovação.",
+    "Envia o texto no primeiro pedido quando o envio direto está habilitado. Caso exija revisão, apresente a pergunta e repita a mesma chave após aprovação. Para apenas preparar texto, use create_draft.",
     compose,
     output,
     { chat_id: jid, text: "Obrigado!", idempotency_key: "resposta-0001" },

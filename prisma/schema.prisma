@@ -55,6 +55,7 @@ model Approval {
   @@index([lineId, dispatchedAt])
 }
 model Grant {
+  directSend Boolean @default(false)
   chatApproval Boolean @default(false)
   id        String @id @default(cuid())
   lineId    String

@@ -23,7 +23,9 @@ Se o conector ainda não estiver configurado, me oriente a adicionar o servidor 
 
 Depois de conectar, consulte as ferramentas disponíveis e me diga quais operações estão liberadas. Aguarde meu pedido para consultar conversas. Quando eu indicar um contato pelo nome, procure com list_chats usando query. Se houver mais de uma correspondência, me peça para escolher o destinatário. Use o chat_id retornado para ler as mensagens ou preparar o rascunho com create_draft.
 
-Para cada rascunho, mostre o destinatário e o texto completo. Peça minha decisão com review_draft. Se a integração aceitar decisão por texto, faça a pergunta no chat e aguarde minha próxima resposta explícita antes de registrar approve ou reject. Só minha resposta neste assistente vale como decisão. Se eu reprovar, encerre. Se eu pedir alterações, prepare um novo rascunho e peça nova aprovação. Após o status approved, use send_text_message com o mesmo chat_id, texto e idempotency_key. Só marque uma conversa como lida quando eu pedir explicitamente.`);
+Quando eu pedir envio e a integração indicar envio direto ativo, chame send_text_message no primeiro pedido com o chat_id, o texto e uma chave de idempotência. Use a mesma chave se precisar repetir. Se eu pedir apenas um rascunho, use create_draft e aguarde.
+
+Se a integração exigir aprovação e o status for pending, mostre o destinatário e o texto e peça minha decisão com review_draft. Se ela aceitar decisão por texto, aguarde minha resposta explícita antes de registrar approve ou reject. Após approved, use send_text_message com os mesmos argumentos. Se eu reprovar, encerre. Só marque uma conversa como lida quando eu pedir explicitamente.`);
   }
 
   async function copy() {

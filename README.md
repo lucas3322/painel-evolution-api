@@ -27,7 +27,7 @@ No cliente de agentes, selecione **Streamable HTTP**, URL `https://<dominio-do-p
 | `responder_conversa` | `destino`, `texto`, `idempotency_key` | Prepara rascunho privado. |
 | `entrar_grupo` | `convite` | Usa o código de um convite autorizado na criação da credencial. O participante é o número conectado. |
 
-As ferramentas `responder_grupo` e `responder_conversa` preparam rascunhos e exigem `idempotency_key`. O usuário aprova ou reprova no assistente com `review_draft` ou no painel. Após aprovação, o agente envia com `send_text_message`. Veja [o fluxo MCP](docs/mcp.md).
+Por padrão, o usuário aprova cada mensagem no assistente ou no painel. Com **Envio direto** habilitado na credencial, `send_text_message`, `responder_grupo` e `responder_conversa` enviam no primeiro pedido. Cada envio exige uma chave de idempotência. Veja [o fluxo MCP](docs/mcp.md).
 
 As leituras retornam mensagens mais recentes primeiro. Omita `destino` para descobrir conversas permitidas pelo histórico. `limite` aceita de 1 a 100. Passe `proximoCursor` como `cursor` para ler a página seguinte. O cliente do agente decide quando consultar e responder. Para automação contínua, configure a plataforma para consultar periodicamente, deduplicar por `id` e processar apenas mensagens com `outgoing: false`.
 

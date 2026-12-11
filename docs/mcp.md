@@ -14,7 +14,7 @@ O recurso público **GET /api/mcp/contract** contém o nome, descrição, JSON S
 | get_unread_summary | `{}` |
 | create_draft | `{"chat_id":"5511999999999@s.whatsapp.net","text":"Recebido!","idempotency_key":"resposta-0001"}` |
 | review_draft | `{"approval_id":"ID_DO_RASCUNHO"}` abre a confirmação no cliente. Com confirmação por texto habilitada, use `{"approval_id":"ID_DO_RASCUNHO","decision":"reject"}` ou `"approve"` após a resposta do usuário. |
-| send_text_message | Os mesmos três argumentos do rascunho aprovado. |
+| send_text_message | `{"chat_id":"5511999999999@s.whatsapp.net","text":"Olá!","idempotency_key":"envio-0001"}` |
 | mark_chat_as_read | `{"chat_id":"5511999999999@s.whatsapp.net","idempotency_key":"leitura-0001"}` |
 
 1. Use `list_chats` com `query` para buscar por parte do nome entre as conversas permitidas. O conector consulta os chats, a agenda sincronizada e as mensagens da instância pelos endpoints `findChats`, `findContacts` e `findMessages`. Se houver homônimos, confirme o destinatário e use o `chat_id` original. Para ler uma conversa privada pelo nome completo, use `ler_conversa`. Se o nome estiver indisponível, consulte pelo telefone com DDI ou pelo identificador da conversa.
@@ -24,6 +24,8 @@ O recurso público **GET /api/mcp/contract** contém o nome, descrição, JSON S
 5. Estados `unknown` ou `processing` após uma interrupção exigem conferência no histórico antes de criar outro envio. Uma resposta incerta não é reenviada automaticamente.
 
 Para trocar de instância, crie uma credencial no outro número e substitua o Bearer no cliente. Revogue o token anterior em **Integrações → Revogar acesso**. A URL permanece a mesma. A chave global da Evolution fica nas variáveis privadas do Railway.
+
+Em **Integrações**, a opção **Envio direto, sem aprovação por mensagem** libera `send_text_message`, `responder_conversa` e `responder_grupo` para envio imediato dentro dos escopos e destinatários da credencial. A lista MCP de ferramentas informa o modo ativo. `create_draft` continua preparando o texto quando o pedido for apenas de rascunho. A ativação da permissão exige um novo pedido de envio para despachar uma mensagem. Repetir a mesma chave conserva a idempotência e o limite por minuto se aplica aos dois modos.
 
 ### Exemplo de chamada após inicializar a sessão MCP
 

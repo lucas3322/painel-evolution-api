@@ -24,6 +24,7 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
     group = "120363123456@g.us";
   let sends = 0,
     receipts = 0;
+  const destinations: string[] = [];
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -55,7 +56,7 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
         },
       };
     else if (req.url?.includes("/sendText")) {
-      assert.equal(body.number, peer);
+      destinations.push(body.number);
       sends++;
       result = { key: { id: "sent-" + sends } };
     } else if (req.url?.includes("/markMessageAsRead")) {
@@ -220,6 +221,33 @@ test("leituras, aprovação humana, escopos, revogação e idempotência concorr
     });
     assert.equal((await call("mark_chat_as_read", read)).status, "read");
     assert.equal(receipts, 1);
+    const direct = await db.grant.update({ where: { id: g.id }, data: {
+      directSend: true, peers: [peer, lid, group], scopes: [...g.scopes, "responder_grupo"],
+    } });
+    const directArgs = { ...args, chat_id: lid, idempotency_key: randomUUID() };
+    await Promise.all([runTool(direct, "send_text_message", directArgs), runTool(direct, "send_text_message", directArgs)]);
+    const repeated = await runTool(direct, "send_text_message", directArgs);
+    assert.ok("status" in repeated && "message_id" in repeated);
+    assert.equal(repeated.status, "sent");
+    assert.equal(repeated.message_id, "sent-2");
+    assert.deepEqual(destinations, [peer, lid]);
+    await assert.rejects(runTool(direct, "send_text_message", { ...directArgs, text: "Mudou" }), /idempotência/);
+    await assert.rejects(runTool(direct, "send_text_message", { ...directArgs, chat_id: other }), /permitida/);
+    const draftOnly = { ...args, idempotency_key: randomUUID() };
+    const saved = await runTool(direct, "create_draft", draftOnly) as { status: string; approval_id: string };
+    assert.equal(saved.status, "pending");
+    assert.equal(sends, 2);
+    await db.approval.update({ where: { id: saved.approval_id }, data: { state: "denied" } });
+    const deniedDirect = await runTool(direct, "send_text_message", draftOnly) as { status: string };
+    assert.equal(deniedDirect.status, "denied");
+    await runTool(direct, "responder_grupo", { destino: group, texto: "Teste grupo", idempotency_key: randomUUID() });
+    await runTool(direct, "responder_conversa", { destino: lid, texto: "Teste privado", idempotency_key: randomUUID() });
+    assert.deepEqual(destinations, [peer, lid, group, lid]);
+    await runTool(direct, "send_text_message", { ...directArgs, idempotency_key: randomUUID() });
+    await assert.rejects(runTool(direct, "send_text_message", { ...directArgs, idempotency_key: randomUUID() }), /por minuto/);
+    await db.grant.update({ where: { id: g.id }, data: { directSend: false } });
+    await assert.rejects(runTool(direct, "send_text_message", { ...directArgs, idempotency_key: randomUUID() }), /desabilitado/);
+    assert.equal(sends, 5);
     const req = new Request("http://localhost", {
       headers: { Authorization: "Bearer " + token },
     });

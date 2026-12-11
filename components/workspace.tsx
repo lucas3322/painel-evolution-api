@@ -429,6 +429,7 @@ export default function Workspace() {
                               ))}
                             </div>
                             {g.scopes.some(s => s.startsWith("responder_")) && (
+                              <>
                               <label className="check">
                                 <input type="checkbox" checked={g.chatApproval}
                                   onChange={async e => {
@@ -441,6 +442,19 @@ export default function Workspace() {
                                 />
                                 Aprovar pelo assistente
                               </label>
+                              <label className="check">
+                                <input type="checkbox" checked={g.directSend}
+                                  onChange={async e => {
+                                    const enabled = e.target.checked;
+                                    try {
+                                      await api("/api/admin", { action: "directSend", id: g.id, lineId: g.line.id, enabled });
+                                      await refresh();
+                                    } catch (err) { setError(errorText(err)); }
+                                  }}
+                                />
+                                Envio direto, sem aprovação por mensagem
+                              </label>
+                              </>
                             )}
                           </td>
                           <td>

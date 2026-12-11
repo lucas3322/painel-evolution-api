@@ -1,0 +1,1 @@
+ALTER TABLE "Grant" ADD COLUMN "directSend" BOOLEAN NOT NULL DEFAULT false;
